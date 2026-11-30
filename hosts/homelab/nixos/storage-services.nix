@@ -4,6 +4,11 @@
 # run (`disko --mode disko .../storage.nix`). ./default.nix imports both.
 { pkgs, ... }:
 {
+  # The LSI SAS3008 HBA's driver. The root is the pool, mounted from the
+  # initrd, which only has the default modules (ahci, nvme, ...): without
+  # this, pool members on the HBA are invisible at mount time and boot fails.
+  boot.initrd.availableKernelModules = [ "mpt3sas" ];
+
   # Pool default is replicas=2 with erasure coding on (set below; the format
   # args in ./storage.nix can't change an existing pool), metadata on the SSDs.
   # Per-directory exceptions: tier1 keeps 3 replicas (3+2 with EC), tier3 is
