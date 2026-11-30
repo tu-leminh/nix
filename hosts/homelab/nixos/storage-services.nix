@@ -96,7 +96,7 @@
       tmp=$(mktemp "$dir/.smart_selftest.XXXXXX")
       # smartctl's exit status is a bitmask of disk conditions, not failure.
       for dev in $(smartctl --scan | awk '{print $1}'); do
-        smartctl -j -a -n standby "$dev" || true
+        smartctl -j -a -l devstat -n standby "$dev" || true
       done | jq -rs -f ${./smart-selftest.jq} > "$tmp"
       chmod 644 "$tmp"
       mv "$tmp" "$dir/smart_selftest.prom"
