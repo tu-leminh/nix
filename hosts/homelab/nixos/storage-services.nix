@@ -2,12 +2,79 @@
 # tiering and SMART monitoring. Split from ./storage.nix because these need
 # `pkgs` and set NixOS-only options, which would break the standalone disko CLI
 # run (`disko --mode disko .../storage.nix`). ./default.nix imports both.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
+let
+  poolUuid = "27cac550-3836-765c-d107-51d27ab4a6e1";
+  # Every pool member, by names that don't depend on the controller (wwn- and
+  # nvme- links stay the same on the motherboard ports and on the HBA, unlike
+  # ata-). Update this list when a device is added to or removed from the pool.
+  poolMembers = map (p: "/dev/disk/by-id/${p}") [
+    "nvme-CT2000P3PSSD8_2350E88850A3-part3" # nvme0 (ssd.nvme0)
+    "nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581-part1" # nvme1 (ssd.nvme1)
+    "wwn-0x5001b444a7644f5c-part1" # ssd0 WD Blue (ssd.ssd0)
+    "wwn-0x5000cca8c8d1e9ba-part1" # hdd0 HGST (hdd.hdd0)
+    "wwn-0x50014ee6aff0da44-part1" # hdd1 WD (hdd.hdd1)
+  ];
+
+  # Hot-plug notice: a disk added or removed after boot is posted to the
+  # self-hosted ntfy (topic `disk`, argohome apps/infra/ntfy) with its model,
+  # serial, size and whether it belongs to the pool, and smartd rescans so a
+  # new disk gets its scheduled self-tests. Never adds anything to the pool.
+  diskHotplug = pkgs.writeShellScript "disk-hotplug" ''
+    export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.smartmontools pkgs.curl pkgs.gnused config.services.k3s.package config.systemd.package ]}
+    action=$1 dev=$2 serial=''${3:-?} model=''${4:-?}
+    # udev replays "add" for every disk while booting; only later events are news.
+    [ "$(cut -d. -f1 /proc/uptime)" -ge 300 ] || exit 0
+    systemctl kill -s HUP smartd.service || true
+    if [ "$action" = add ]; then
+      sleep 5 # partitions and their udev links
+      size=$(lsblk -dno SIZE "/dev/$dev" | tr -d ' ')
+      tran=$(lsblk -dno TRAN "/dev/$dev")
+      if blkid -o value -s UUID "/dev/$dev"* 2>/dev/null | grep -qx ${poolUuid}; then pool="pool member"; else pool="not in the pool"; fi
+      health=$(smartctl -H "/dev/$dev" | sed -n 's/.*\(test result\|Health Status\): *//p')
+      title="Disk added: $model"
+      msg="$dev, $size, $tran, serial $serial, $pool, SMART health: ''${health:-unknown}"
+    else
+      title="Disk removed: $model"
+      msg="$dev, serial $serial"
+    fi
+    kc() { k3s kubectl -n infra "$@"; }
+    token=$(kc get secret ntfy-publisher -o jsonpath='{.data.token}' | base64 -d)
+    host=$(kc get svc ntfy -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+    curl -fsS -o /dev/null -H "Authorization: Bearer $token" -H "Title: $title" \
+      -H "Tags: floppy_disk" -d "$msg" "http://$host/disk"
+  '';
+in
 {
   # The LSI SAS3008 HBA's driver. The root is the pool, mounted from the
   # initrd, which only has the default modules (ahci, nvme, ...): without
   # this, pool members on the HBA are invisible at mount time and boot fails.
   boot.initrd.availableKernelModules = [ "mpt3sas" ];
+
+  # The root mount is by the pool's UUID, which resolves as soon as any one
+  # member appears (the NVMe ones come up first), and degraded=very then
+  # mounts without the rest. Hold the mount until every member is present, up
+  # to 30s: a disk that is really gone still boots degraded after the wait.
+  boot.initrd.systemd.services.wait-pool-members = {
+    description = "Wait for every bcachefs pool member";
+    wantedBy = [ "sysroot.mount" ];
+    before = [ "sysroot.mount" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig.Type = "oneshot";
+    script = ''
+      for i in $(seq 30); do
+        missing=""
+        for d in ${toString poolMembers}; do [ -e "$d" ] || missing="$missing $d"; done
+        [ -z "$missing" ] && exit 0
+        sleep 1
+      done
+      echo "pool members still missing after 30s:$missing; mounting degraded" >&2
+    '';
+  };
+
+  services.udev.extraRules = ''
+    ACTION=="add|remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*|nvme*n*", RUN+="${config.systemd.package}/bin/systemd-run --no-block --collect --quiet ${diskHotplug} $env{ACTION} $kernel $env{ID_SERIAL_SHORT} $env{ID_MODEL}"
+  '';
 
   # Pool default is replicas=2 with erasure coding on (set below; the format
   # args in ./storage.nix can't change an existing pool), metadata on the SSDs.
@@ -32,7 +99,7 @@
     script = ''
       set -eu
       # Persisted in the superblock; any member device works as the handle.
-      bcachefs set-fs-option --erasure_code=1 /dev/disk/by-id/ata-WDC_WDS500G2B0A_2013BV468107-part1
+      bcachefs set-fs-option --erasure_code=1 /dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
       bcachefs set-file-option --remove-all --data_replicas=3 /data/tier1
       bcachefs set-file-option --remove-all --data_replicas=1 --erasure_code=0 /data/tier3
 
@@ -74,11 +141,11 @@
     defaults.autodetected = "-a -s (S/../.././02|L/../../6/03)";
     devices = [
       {
-        device = "/dev/disk/by-id/ata-HGST_HTS721010A9E630_JR1000D318DL7E"; # hdd0
+        device = "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba"; # hdd0 HGST HTS721010A9E630
         options = "-a -s (S/../.././02|L/../../3/03)";
       }
       {
-        device = "/dev/disk/by-id/ata-WDC_WD5000LPVX-80V0TT0_WD-WX81AB48A024"; # hdd1
+        device = "/dev/disk/by-id/wwn-0x50014ee6aff0da44"; # hdd1 WD WD5000LPVX
         options = "-a -s (S/../.././02|L/../../7/03)";
       }
     ];

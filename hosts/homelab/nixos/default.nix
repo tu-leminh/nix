@@ -22,6 +22,11 @@
 
   # bcachefs must use the same recent kernel as the installer that formats it.
   boot.loader.systemd-boot.enable = true;
+  # A new generation gets a few tries; if it never reaches boot-complete,
+  # systemd-boot falls back to the previous one, so a broken change to boot
+  # or storage can't strand the machine. Ten entries fit the 1G ESP easily.
+  boot.loader.systemd-boot.bootCounting.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 10;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.supportedFilesystems = [ "bcachefs" ];
   boot.kernelPackages = pkgs.linuxPackages_latest;
