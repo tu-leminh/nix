@@ -86,12 +86,12 @@ in
         };
       };
 
-      ssd = poolMember "/dev/disk/by-id/ata-WDC_WDS500G2B0A_2013BV468107" "ssd.ssd0";
+      ssd = poolMember "/dev/disk/by-id/wwn-0x5001b444a7644f5c" /* WD Blue WDS500G2B0A */ "ssd.ssd0";
       # Added online post-install via `bcachefs device add --label=ssd.nvme1`;
       # recorded here so a disko reinstall reproduces the live layout.
       nvme1 = poolMember "/dev/disk/by-id/nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581" "ssd.nvme1";
-      hdd0 = poolMember "/dev/disk/by-id/ata-HGST_HTS721010A9E630_JR1000D318DL7E" "hdd.hdd0";
-      hdd1 = poolMember "/dev/disk/by-id/ata-WDC_WD5000LPVX-80V0TT0_WD-WX81AB48A024" "hdd.hdd1";
+      hdd0 = poolMember "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba" /* HGST HTS721010A9E630 */ "hdd.hdd0";
+      hdd1 = poolMember "/dev/disk/by-id/wwn-0x50014ee6aff0da44" /* WD WD5000LPVX */ "hdd.hdd1";
       # hdd.hdd2 (Seagate ST2000LM007, 2T) died on 2026-11-24 and was removed
       # with `bcachefs device remove --force`.
     };
