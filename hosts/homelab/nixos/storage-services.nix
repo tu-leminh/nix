@@ -17,7 +17,7 @@ let
   ];
 
   # Hot-plug notice: a disk added or removed after boot is posted to the
-  # self-hosted ntfy (topic `disk`, argohome apps/infra/ntfy) with its model,
+  # self-hosted ntfy (topic `homelab`, argohome apps/infra/ntfy) with its model,
   # serial, size and whether it belongs to the pool, and smartd rescans so a
   # new disk gets its scheduled self-tests. Never adds anything to the pool.
   diskHotplug = pkgs.writeShellScript "disk-hotplug" ''
@@ -32,17 +32,17 @@ let
       tran=$(lsblk -dno TRAN "/dev/$dev")
       if blkid -o value -s UUID "/dev/$dev"* 2>/dev/null | grep -qx ${poolUuid}; then pool="pool member"; else pool="not in the pool"; fi
       health=$(smartctl -H "/dev/$dev" | sed -n 's/.*\(test result\|Health Status\): *//p')
-      title="Disk added: $model"
-      msg="$dev, $size, $tran, serial $serial, $pool, SMART health: ''${health:-unknown}"
+      title="Disk added"
+      msg="$model ($size, $tran), serial $serial: $pool, SMART ''${health:-unknown}"
     else
-      title="Disk removed: $model"
-      msg="$dev, serial $serial"
+      title="Disk removed"
+      msg="$model, serial $serial"
     fi
     kc() { k3s kubectl -n infra "$@"; }
     token=$(kc get secret ntfy-publisher -o jsonpath='{.data.token}' | base64 -d)
     host=$(kc get svc ntfy -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
     curl -fsS -o /dev/null -H "Authorization: Bearer $token" -H "Title: $title" \
-      -H "Tags: floppy_disk" -d "$msg" "http://$host/disk"
+      -H "Tags: floppy_disk" -d "$msg" "http://$host/homelab"
   '';
 in
 {
