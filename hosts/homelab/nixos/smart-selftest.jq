@@ -7,12 +7,16 @@
 # Status codes, per smartmontools ataprint.cpp / nvmeprint.cpp:
 #   ATA  status byte, high nibble: 0 ok, 1-2 aborted, 3-8 failed, 0xf running
 #   NVMe result: 0 ok, 5-7 failed, everything else aborted
-# Both logs are newest first.
+#   SCSI (SAS) result: 0 ok, 1-2 aborted, 3-7 failed, 15 running; codes
+#        1/5 short, 2/6 long (background/foreground), per scsiprint.cpp
+# All logs are newest first.
 
 def esc: tostring | gsub("\\\\"; "\\\\") | gsub("\""; "\\\"") | gsub("\n"; " ");
 
 def kind($code): ($code % 128) as $c
   | if $c == 1 then "short" elif $c == 2 then "long" else "other" end;
+def skind($code): if $code == 1 or $code == 5 then "short"
+  elif $code == 2 or $code == 6 then "long" else "other" end;
 
 # Power-on hours. With `-l devstat`, smartctl takes power_on_time from the
 # device statistics, which the WD Blue SSD reports as 0, so prefer ATA
@@ -40,7 +44,16 @@ def tests: poh as $poh
                       | if $r == 0 then "ok"
                         elif $r >= 5 and $r <= 7 then "failed"
                         else "aborted" end),
-              age_hours: ($poh - .power_on_hours) }));
+              age_hours: ($poh - .power_on_hours) }))
+  + ([to_entries[] | select(.key | test("^scsi_self_test_[0-9]+$"))]
+      | sort_by(.key | ltrimstr("scsi_self_test_") | tonumber)
+      | map(.value | select(.result.value != 15))
+      | map({ type: skind(.code.value),
+              state: (.result.value as $r
+                      | if $r == 0 then "ok"
+                        elif $r >= 3 and $r <= 7 then "failed"
+                        else "aborted" end),
+              age_hours: ($poh - .power_on_time.hours) }));
 
 def attr($id): first(.ata_smart_attributes.table[]? | select(.id == $id) | .raw.value) // null;
 def devstat($name): first(.ata_device_statistics.pages[]?.table[]? | select(.name == $name) | .value) // null;
@@ -57,10 +70,13 @@ def host_bytes($nvme; $ata):
 # no endurance or bytes read/written, SSDs no spin-ups or head loads).
 def counters: {
   power_on_hours: poh,
-  start_stops: attr(4),
-  load_cycles: attr(193),
-  written: host_bytes("data_units_written"; "Logical Sectors Written"),
-  read: host_bytes("data_units_read"; "Logical Sectors Read"),
+  start_stops: (attr(4) // .scsi_start_stop_cycle_counter.accumulated_start_stop_cycles),
+  load_cycles: (attr(193) // .scsi_start_stop_cycle_counter.accumulated_load_unload_cycles),
+  # SAS disks count gigabytes processed in their error counter log.
+  written: (host_bytes("data_units_written"; "Logical Sectors Written")
+            // (.scsi_error_counter_log.write.gigabytes_processed | if . then tonumber * 1e9 else null end)),
+  read: (host_bytes("data_units_read"; "Logical Sectors Read")
+         // (.scsi_error_counter_log.read.gigabytes_processed | if . then tonumber * 1e9 else null end)),
   used: (.nvme_smart_health_information_log.percentage_used
          // devstat("Percentage Used Endurance Indicator")) };
 
@@ -71,6 +87,8 @@ def gauge($name; $help; f):
 def running:
   if .nvme_self_test_log then
     (.nvme_self_test_log.current_self_test_operation.value // 0) != 0
+  elif .scsi_self_test_0 then
+    .scsi_self_test_0.result.value == 15
   else
     ((.ata_smart_data.self_test.status.value // 0) / 16 | floor) == 15
   end;
