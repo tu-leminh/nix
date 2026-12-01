@@ -130,25 +130,15 @@ in
   # only (reallocated/pending sectors, temperature) — it knows nothing about
   # the bcachefs layer itself (replica degradation, checksum errors, scrub
   # status). Check `bcachefs fs usage -h /` periodically for that.
-  # Self-tests: short daily at 02:00, long at 03:00 (day 1 = Monday). The
-  # health flag alone stays PASSED until a drive is nearly dead. Long tests
-  # take 1.5-3h on the HDDs and slow them, so each HDD gets its own day;
-  # everything else (the SSDs, minutes each) runs Saturdays via DEVICESCAN,
-  # which skips the disks listed here.
+  # Self-tests: one short test a week per disk (Sunday 02:00), no long tests:
+  # a long test runs for hours to a day on the big HDDs and slows the pool,
+  # and the health attributes are watched continuously anyway. DEVICESCAN
+  # covers every disk present, including ones plugged in later (smartd
+  # rescans on hot-plug, see diskHotplug).
   services.smartd = {
     enable = true;
     autodetect = true;
-    defaults.autodetected = "-a -s (S/../.././02|L/../../6/03)";
-    devices = [
-      {
-        device = "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba"; # hdd0 HGST HTS721010A9E630
-        options = "-a -s (S/../.././02|L/../../3/03)";
-      }
-      {
-        device = "/dev/disk/by-id/wwn-0x50014ee6aff0da44"; # hdd1 WD WD5000LPVX
-        options = "-a -s (S/../.././02|L/../../7/03)";
-      }
-    ];
+    defaults.autodetected = "-a -s S/../../7/02";
   };
   environment.systemPackages = [ pkgs.smartmontools ];
 
