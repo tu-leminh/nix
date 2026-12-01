@@ -14,6 +14,7 @@ let
     "wwn-0x5001b444a7644f5c-part1" # ssd0 WD Blue (ssd.ssd0)
     "wwn-0x5000cca8c8d1e9ba-part1" # hdd0 HGST (hdd.hdd0)
     "wwn-0x50014ee6aff0da44-part1" # hdd1 WD (hdd.hdd1)
+    "wwn-0x5000cca2567beb8c-part1" # hdd2 HGST 10T SAS, on the HBA (hdd.hdd2)
   ];
 
   # Hot-plug notice: a disk added or removed after boot is posted to the

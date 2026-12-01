@@ -92,8 +92,11 @@ in
       nvme1 = poolMember "/dev/disk/by-id/nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581" "ssd.nvme1";
       hdd0 = poolMember "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba" /* HGST HTS721010A9E630 */ "hdd.hdd0";
       hdd1 = poolMember "/dev/disk/by-id/wwn-0x50014ee6aff0da44" /* WD WD5000LPVX */ "hdd.hdd1";
-      # hdd.hdd2 (Seagate ST2000LM007, 2T) died on 2026-11-24 and was removed
-      # with `bcachefs device remove --force`.
+      # hdd.hdd2 was a Seagate ST2000LM007 (2T) until it died on 2026-11-24
+      # (removed with `bcachefs device remove --force`); the label now belongs
+      # to this used 10T SAS drive on the HBA, added online with
+      # `bcachefs device add --label=hdd.hdd2` after a full badblocks pass.
+      hdd2 = poolMember "/dev/disk/by-id/wwn-0x5000cca2567beb8c" /* HGST HUH721010AL4200 (SAS) */ "hdd.hdd2";
     };
 
     bcachefs_filesystems.pool = {
