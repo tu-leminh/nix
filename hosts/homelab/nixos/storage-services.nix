@@ -73,8 +73,13 @@ in
     '';
   };
 
+  # SATA HDDs (the 2.5" laptop ones, hdd0/hdd1) ship with APM 128, which parks
+  # the heads after a few seconds idle: thousands of load cycles a day under the
+  # pool's I/O, hdd0 already far past its rating. APM 254 keeps the heads
+  # loaded; it resets on power-up, so set it whenever the disk appears.
   services.udev.extraRules = ''
     ACTION=="add|remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*|nvme*n*", RUN+="${config.systemd.package}/bin/systemd-run --no-block --collect --quiet ${diskHotplug} $env{ACTION} $kernel $env{ID_SERIAL_SHORT} $env{ID_MODEL}"
+    ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ENV{ID_BUS}=="ata", ATTR{queue/rotational}=="1", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 /dev/%k"
   '';
 
   # Pool default is replicas=2 with erasure coding on (set below; the format
