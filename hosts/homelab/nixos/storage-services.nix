@@ -29,9 +29,15 @@ let
     systemctl kill -s HUP smartd.service || true
     if [ "$action" = add ]; then
       sleep 5 # partitions and their udev links
+      # A disk the mounted pool already uses can't have just been plugged in:
+      # this is a replayed event (`udevadm trigger`), not news.
+      for b in /sys/fs/bcachefs/${poolUuid}/dev-*/block; do
+        case "$(basename "$(readlink -f "$b")")" in "$dev"*) exit 0 ;; esac
+      done
       size=$(lsblk -dno SIZE "/dev/$dev" | tr -d ' ')
       tran=$(lsblk -dno TRAN "/dev/$dev")
-      if blkid -o value -s UUID "/dev/$dev"* 2>/dev/null | grep -qx ${poolUuid}; then pool="pool member"; else pool="not in the pool"; fi
+      # blkid is only reliable on a disk the pool isn't writing to, as here.
+      if blkid -p -o value -s UUID "/dev/$dev"* 2>/dev/null | grep -qx ${poolUuid}; then pool="pool member, not attached"; else pool="not in the pool"; fi
       health=$(smartctl -H "/dev/$dev" | sed -n 's/.*\(test result\|Health Status\): *//p')
       title="Disk added"
       msg="$model ($size, $tran), serial $serial: $pool, SMART ''${health:-unknown}"
