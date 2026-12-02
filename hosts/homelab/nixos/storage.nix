@@ -6,14 +6,10 @@
 # (per-directory tiering, SMART) lives in ./storage-services.nix, and both are
 # pulled into the host by nixos-install via ./default.nix.
 #
-# No foreground/background/promote targets - the 500GB ssd0 alone couldn't
-# absorb foreground writes for a 5TB pool (pinned it to 97% full while nvme0
-# sat at 68%), and bcachefs can't reconcile/move data to relieve a target
-# that's itself out of room. Only metadata_target=ssd remains (ssd+nvme
-# group), letting the allocator spread data across every device by free
-# space instead of a fixed hot/cold split. ESP (/boot) on the NVMe. Pool
-# default replicas=2; EC (enabled at runtime) and the tier1/tier3 exceptions
-# live in ./storage-services.nix.
+# Only metadata_target=ssd is a format arg; the SSD/HDD tiering targets, EC
+# and the per-directory exceptions are set at runtime in
+# ./storage-services.nix (docs/decisions/0001). ESP (/boot) on the NVMe. Pool
+# default replicas=2.
 #
 # A bare attrset, not a `{ ... }:` module function: the disko CLI does
 # `import <file>` and only applies arguments if the result is a function, so a
