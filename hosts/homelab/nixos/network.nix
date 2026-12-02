@@ -46,6 +46,13 @@ in
   # boot and can win, leaving the node on a DHCP address instead of
   # 10.0.0.100 (breaking k3s's --node-ip and the Cilium LB pool).
   networking.networkmanager.settings.main.no-auto-default = "mac:${lanMac}";
+  # The initrd network above leaves its addresses on the NIC, and NetworkManager
+  # would adopt them as an external connection instead of activating "lan":
+  # no SLAAC, so no public IPv6 address or default route. Make it take over.
+  networking.networkmanager.settings."device-lan" = {
+    match-device = "mac:${lanMac}";
+    keep-configuration = "no";
+  };
 
   # AdGuard default server (blocks ads/trackers) via systemd-resolved + DoT.
   # The lan profile sets no DNS, so resolved's global servers apply; the
