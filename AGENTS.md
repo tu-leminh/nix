@@ -3,6 +3,25 @@
 Technical reference for this flake. User-facing steps live in
 [README.md](README.md).
 
+## Project memory
+
+Long-lived context for people and agents, in this repo (and the same layout in
+[argohome](https://github.com/tu-leminh/argohome) for cluster and app matters):
+
+- `AGENTS.md` (this file): how the flake works and how to work in it. Keep it
+  current; fix stale sections in the same PR that makes them stale.
+- `docs/decisions/NNNN-title.md`: one file per decision that spans files or was
+  debated: Context, Decision (and what was rejected), Consequences. Read the
+  relevant ones before changing storage, boot or monitoring; don't reopen a
+  settled decision without new facts. A change of mind gets a new record and
+  marks the old one `Status: superseded by NNNN`.
+- `docs/incidents/YYYY-MM-DD-title.md`: what broke, root cause, fix, lessons.
+  Add one after any outage, data risk or misleading alert.
+- The why of a single setting stays in a code comment; what changed stays in
+  git history and PR text. Don't duplicate either.
+- Both repos are public: no IP addresses, ports, exposure maps or secrets in
+  docs, issues or PRs.
+
 ## Conventions
 
 - KISS: prefer the simplest thing that works over clever abstractions.
@@ -57,7 +76,7 @@ Home Manager capabilities. Each host has only the applicable `nixos/` and
 hosts/
   homelab/nixos/default.nix  installed host composition; hostname and stateVersion
   homelab/nixos/installer.nix  homelab's bcachefs installation ISO
-  homelab/nixos/storage.nix  standalone disko layout for the 5-disk pool
+  homelab/nixos/storage.nix  standalone disko layout for the 6-disk pool
   homelab/nixos/k3s/         homelab-only K3s, Cilium, and Argo CD bootstrap
   homelab/home/default.nix   mt identity and selected shared home capabilities
   work-linux/home/default.nix  standalone Home Manager config for tu-le5
@@ -83,12 +102,13 @@ One bcachefs filesystem (`pool`) spans all six devices, referenced by
 | `ssd.nvme0` | Crucial P3 2TB | ESP (`/boot`, FAT32 1G) + pool member, part of `ssd` group |
 | `ssd.ssd0` | WD Blue 500GB | pool member, part of `ssd` group |
 | `ssd.nvme1` | Samsung PM961 128GB | pool member, part of `ssd` group (added online post-install) |
-| `hdd` ×3 | 1TB + 500GB + 2TB | pool members |
+| `hdd.hdd0`, `hdd.hdd1` | HGST 1TB, WD 500GB (2.5" SATA) | pool members |
+| `hdd.hdd2` | HGST 10TB SAS, on the LSI HBA | pool member (added online 2026-12-02) |
 
 Device labels are dot-hierarchical (`ssd.ssd0`, `ssd.nvme0`); a target of
 `ssd` matches every label starting with `ssd.`, so `metadata_target=ssd`
-lands on both ssd and nvme. No other targets are set: the allocator spreads
-data across every device by free space instead of a fixed hot/cold split.
+lands on both ssd and nvme. Tiering (decision 0001): `foreground_target=ssd`,
+`background_target=hdd`, `promote_target=ssd`.
 
 Pool format args: `--metadata_target=ssd --replicas=2 --gc_reserve_percent=5`.
 The 5% is the kernel-minimum copygc reserve (default 8% held back ~490 GB on
@@ -106,21 +126,21 @@ its options are inode options, see below).
 at runtime (`set-fs-option --erasure_code=1`, persisted in the superblock), so
 `/` and everything without its own override use 2 replicas + EC. `storage-services.nix`
 runs a oneshot (`bcachefs-tiering`, versioned stamp
-`/var/lib/bcachefs-tiering-v9.done`; bump the version to re-run after editing)
+`/var/lib/bcachefs-tiering-v10.done`; bump the version to re-run after editing)
 that sets that and the per-directory exceptions via
 `bcachefs set-file-option`. They are inherited by new files and applied to
 existing ones by background reconcile:
 
 - `/data/tier1` → `--data_replicas=3` (3+2 with EC: survives 2 device losses)
-- `/data/tier3` → `--data_replicas=1 --erasure_code=0`
+- `/data/tier3` → `--data_replicas=1 --erasure_code=0`, foreground and
+  background `hdd`, `--promote_target=none`: bulk data never touches the SSDs
+  (decision 0001)
 - `/var` → `--data_replicas=2 --erasure_code=0 --foreground_target=ssd
   --background_target=ssd` (~40G). It holds k3s's SQLite datastore, whose
   commits stall on the HDDs until k3s exits (tu-leminh/nix#4, and again on
   2026-11-24). EC is off because a stripe limited to the SSDs can't form.
 
-Nothing else is pinned to the SSDs and there is no read cache
-(`promote_target`); metadata prefers them (`metadata_target=ssd`, a format
-option). The unit also clears the overrides earlier layouts left on
+The unit also clears the overrides earlier layouts left on
 `/var/lib/rancher`, `/var/lib/kubelet`, `/nix`, `/nix/store`, `/data/tier2`,
 `/data/tier2/configs` and `/data/tier3/monitoring`.
 
