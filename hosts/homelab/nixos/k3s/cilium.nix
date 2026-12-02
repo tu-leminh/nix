@@ -16,6 +16,10 @@ let
   # is disabled.
   apiServerHost = "10.0.0.100";
   apiServerPort = "6443";
+  # NodePorts (the torrent clients' peer ports) on every address of the NIC.
+  # By default Cilium takes one per family, preferring private ones: the ULA
+  # node IP, so peers on the public IPv6 address got no answer.
+  nodePortAddresses = "{0.0.0.0/0,::/0}";
 in
 {
   systemd.services.homelab-cilium-bootstrap = {
@@ -57,6 +61,7 @@ in
         --set k8sServicePort=${apiServerPort} \
         --set l2announcements.enabled=true \
         --set externalIPs.enabled=true \
+        --set 'nodePort.addresses=${nodePortAddresses}' \
         --set gatewayAPI.enabled=true \
         --set operator.replicas=1 \
         --set ipam.mode=kubernetes
