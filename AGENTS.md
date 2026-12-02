@@ -77,6 +77,7 @@ hosts/
   homelab/nixos/default.nix  installed host composition; hostname and stateVersion
   homelab/nixos/installer.nix  homelab's bcachefs installation ISO
   homelab/nixos/storage.nix  standalone disko layout for the 6-disk pool
+  homelab/nixos/storage-services.nix  pool tiering, boot wait, SMART, hot-plug, HDD APM
   homelab/nixos/k3s/         homelab-only K3s, Cilium, and Argo CD bootstrap
   homelab/home/default.nix   mt identity and selected shared home capabilities
   work-linux/home/default.nix  standalone Home Manager config for tu-le5
@@ -154,22 +155,39 @@ private namespace with the store remounted rw.
 
 **Constraints / gotchas:**
 - **Never add `--casefold`** — casefolded dirents break overlayfs, which is
-  unreliable on bcachefs anyway (k3s avoids it via `--snapshotter=native`,
-  see K3s section below). Off by default; recheck on bcachefs/kernel updates.
+  which k3s's stargz snapshotter mounts (see K3s section below). Off by default; recheck on bcachefs/kernel updates.
 - **EC was dropped once** to cut write amplification on the slow/SMR HDDs
   (parity stripe RMW caused I/O stalls) and re-enabled as the pool default on
   2026-11-21, except tier3. If those stalls return, set
   `--erasure_code=0` on the affected directory and bump the stamp version.
 - **`metadata_replicas` is filesystem-wide** (currently 2); there is no
   per-directory metadata redundancy, so tier1 cannot get its own metadata
-  copies. Raising it pool-wide costs about 28G more on the near-full SSDs.
+  copies. Raising it pool-wide costs about 28G more on the SSDs.
 - EC caps `data_replicas` at 3 (RAID6, 2 parity).
-- Changing disks = edit `by-id` paths + labels in `hosts/homelab/nixos/storage.nix`.
+- Changing disks = edit `by-id` paths + labels in `hosts/homelab/nixos/storage.nix`
+  and the `poolMembers` list in `storage-services.nix` (the boot wait).
+
+### Disk health and boot
+
+`storage-services.nix` also holds:
+
+- **Boot:** the root mounts by the pool's UUID with `degraded=very`; an initrd
+  unit first waits up to 30s for every member in `poolMembers`. The SAS HBA
+  driver (`mpt3sas`) is in the initrd. systemd-boot keeps 10 generations with
+  boot counting; `network.nix` adds initrd SSH for remote rescue. `/boot`
+  exists only on the Crucial (decision 0006).
+- **SMART:** smartd `DEVICESCAN`, one short self-test per disk on Sundays, no
+  long tests (decision 0004). `smart-selftest-metrics` turns `smartctl -j`
+  output into textfile metrics via `smart-selftest.jq` (ATA, NVMe and SAS) for
+  argohome's Homepage disk tiles and alerts.
+- **Hot-plug:** a udev rule posts "Disk added/removed" to ntfy topic `homelab`
+  and rescans smartd; replayed events for attached pool members are ignored.
+- **HDD APM:** `hdparm -B 254` on rotational SATA disks (decision 0005).
 
 ## Backup
 
 Offsite backup is argohome's concern, not this flake's: argohome's
-`apps/infra/backup` runs a weekly CronJob that snapshots `/data/tier1` and
+`apps/infra/backup` runs a daily CronJob that snapshots `/data/tier1` and
 `/data/tier2` (read-only bcachefs snapshots), uploads one age-encrypted
 archive to Cloudflare R2 within the free tier, and restores via a suspended
 `r2-restore` CronJob (see its README). The R2 credentials live in OpenBao. The
@@ -179,9 +197,13 @@ for managing the bucket.
 
 ## Network
 
-`hosts/homelab/nixos/network.nix` sets a NetworkManager static profile on `enp6s0`:
-`10.0.0.100/16`, gateway + DNS `10.0.0.1`, `ipv4.method = manual` (no
-DHCP). WiFi and other links stay NM-managed.
+`hosts/homelab/nixos/network.nix` sets a NetworkManager static profile on the
+onboard NIC, matched by MAC rather than name (the `enpXs0` name follows the
+PCI slot and moved from `enp6s0` to `enp7s0` after a hardware change):
+`10.0.0.100/16`, gateway `10.0.0.1`, `ipv4.method = manual` (no DHCP). IPv6
+is SLAAC with token `::100`, so the public address is always
+`<ISP prefix>::100`, plus the ULA `fd0a:100::100` that k3s uses as its node
+IPv6. WiFi and other links stay NM-managed.
 
 > The argohome Cilium LB-IPAM pool lives in a separate range
 > (`10.0.1.2-10.0.1.255`), so it never overlaps the node address. The router

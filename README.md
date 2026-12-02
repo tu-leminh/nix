@@ -159,7 +159,7 @@ available at <https://code.visualstudio.com/docs/setup/linux>.
 ## 7. Offsite backup
 
 Handled by argohome, not this flake: `apps/infra/backup` there backs up
-`/data/tier1` and `/data/tier2` weekly to Cloudflare R2 (encrypted to your SSH
+`/data/tier1` and `/data/tier2` daily to Cloudflare R2 (encrypted to your SSH
 keys) and documents restore in its README. After a full reinstall, restore
 *before* bootstrapping Argo CD, using the README's no-cluster restore with a
 new R2 token from the Cloudflare dashboard: the stored token lives in OpenBao,
