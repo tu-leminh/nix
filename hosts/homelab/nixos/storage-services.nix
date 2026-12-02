@@ -79,16 +79,20 @@ in
 
   # Pool default is replicas=2 with erasure coding on (set below; the format
   # args in ./storage.nix can't change an existing pool), metadata on the SSDs.
-  # Per-directory exceptions: tier1 keeps 3 replicas (3+2 with EC), tier3 is
-  # 1 replica, no EC, and /var is pinned to the SSDs. bcachefs inherits these
-  # to newly written files and reconciles existing ones in the background.
-  # The stamp is versioned: bump it to re-run this after changing the options
-  # below (v9 = v8 plus /var on the SSDs).
+  # Tiering: writes land on the SSDs, data moves to the HDDs in the
+  # background, and reads promote a cached copy back to the SSDs.
+  # Per-directory exceptions: tier1 keeps 3 replicas (3+2 with EC), /var is
+  # pinned to the SSDs, and tier3 is 1 replica, no EC, on the HDDs only (no
+  # SSD write or read cache): torrents, media and metrics were most of the
+  # ~160 GB/day written to the 2T Crucial, which also holds /boot. bcachefs
+  # inherits these to newly written files and reconciles existing ones in the
+  # background. The stamp is versioned: bump it to re-run this after changing
+  # the options below (v10 = v9 plus SSD/HDD tiering and tier3 on the HDDs).
   systemd.services.bcachefs-tiering = {
     description = "Per-directory bcachefs redundancy";
     wantedBy = [ "multi-user.target" ];
     after = [ "local-fs.target" ];
-    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v9.done";
+    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v10.done";
     path = [
       pkgs.bcachefs-tools
       pkgs.util-linux
@@ -100,9 +104,11 @@ in
     script = ''
       set -eu
       # Persisted in the superblock; any member device works as the handle.
-      bcachefs set-fs-option --erasure_code=1 /dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
+      bcachefs set-fs-option --erasure_code=1 --foreground_target=ssd \
+        --background_target=hdd --promote_target=ssd /dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
       bcachefs set-file-option --remove-all --data_replicas=3 /data/tier1
-      bcachefs set-file-option --remove-all --data_replicas=1 --erasure_code=0 /data/tier3
+      bcachefs set-file-option --remove-all --data_replicas=1 --erasure_code=0 \
+        --foreground_target=hdd --background_target=hdd --promote_target=none /data/tier3
 
       # Clear the overrides earlier layouts left (SSD pins, read cache, manual
       # ones). --remove-all re-inherits down the tree but stops at children
@@ -123,7 +129,7 @@ in
         mount -o remount,bind,rw /nix/store
         bcachefs set-file-option --remove-all /nix /nix/store
       '
-      touch /var/lib/bcachefs-tiering-v9.done
+      touch /var/lib/bcachefs-tiering-v10.done
     '';
   };
 
