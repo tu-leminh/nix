@@ -17,6 +17,9 @@ SQLite commits under heavy pool I/O.
 removed with `bcachefs device remove --force`; `/var` pinned to the SSDs
 (nix#33, decision 0003).
 
+Found 2026-12-02: 814 of q2's 1,106 torrents (small book files in tier3, one
+copy) lost their data; qBittorrent shows them as "missing files".
+
 ## Lessons
 A dead disk must never stop the boot. The label `hdd.hdd2` was reused for the
 10T SAS drive.
