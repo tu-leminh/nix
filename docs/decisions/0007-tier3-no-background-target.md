@@ -21,5 +21,6 @@ become a buffer that churn keeps passing through.
 
 ## Consequences
 - The SSDs fill up over time; /var (k3s's datastore) and metadata share them.
-  argohome alerts when the SSDs drop below 500 GB free.
+  argohome alerts when the SSDs drop below 100 GB free (a 500 GB threshold
+  would fire all the time once spill fills them, by design).
 - Nothing moves when this is applied: existing data stays where it is.
