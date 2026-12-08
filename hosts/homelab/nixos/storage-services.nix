@@ -93,17 +93,19 @@ in
   # Tiering: writes land on the SSDs, data moves to the HDDs in the
   # background, and reads promote a cached copy back to the SSDs.
   # Per-directory exceptions: tier1 keeps 3 replicas (3+2 with EC), /var is
-  # pinned to the SSDs, and tier3 is 1 replica, no EC, on the HDDs only (no
+  # pinned to the SSDs, and tier3 is 1 replica, no EC, written to the HDDs (no
   # SSD write or read cache): torrents, media and metrics were most of the
-  # ~160 GB/day written to the 2T Crucial, which also holds /boot. bcachefs
+  # ~160 GB/day written to the 2T Crucial, which also holds /boot. tier3 has no
+  # background target: what spills onto the SSDs when the HDDs are full stays
+  # there instead of being moved back and forth (decision 0007). bcachefs
   # inherits these to newly written files and reconciles existing ones in the
   # background. The stamp is versioned: bump it to re-run this after changing
-  # the options below (v10 = v9 plus SSD/HDD tiering and tier3 on the HDDs).
+  # the options below (v11 = v10 with no background target on tier3).
   systemd.services.bcachefs-tiering = {
     description = "Per-directory bcachefs redundancy";
     wantedBy = [ "multi-user.target" ];
     after = [ "local-fs.target" ];
-    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v10.done";
+    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v11.done";
     path = [
       pkgs.bcachefs-tools
       pkgs.util-linux
@@ -119,7 +121,7 @@ in
         --background_target=hdd --promote_target=ssd /dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
       bcachefs set-file-option --remove-all --data_replicas=3 /data/tier1
       bcachefs set-file-option --remove-all --data_replicas=1 --erasure_code=0 \
-        --foreground_target=hdd --background_target=hdd --promote_target=none /data/tier3
+        --foreground_target=hdd --background_target=none --promote_target=none /data/tier3
 
       # Clear the overrides earlier layouts left (SSD pins, read cache, manual
       # ones). --remove-all re-inherits down the tree but stops at children
@@ -140,7 +142,7 @@ in
         mount -o remount,bind,rw /nix/store
         bcachefs set-file-option --remove-all /nix /nix/store
       '
-      touch /var/lib/bcachefs-tiering-v10.done
+      touch /var/lib/bcachefs-tiering-v11.done
     '';
   };
 
