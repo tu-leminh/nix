@@ -127,15 +127,16 @@ its options are inode options, see below).
 at runtime (`set-fs-option --erasure_code=1`, persisted in the superblock), so
 `/` and everything without its own override use 2 replicas + EC. `storage-services.nix`
 runs a oneshot (`bcachefs-tiering`, versioned stamp
-`/var/lib/bcachefs-tiering-v10.done`; bump the version to re-run after editing)
+`/var/lib/bcachefs-tiering-v11.done`; bump the version to re-run after editing)
 that sets that and the per-directory exceptions via
 `bcachefs set-file-option`. They are inherited by new files and applied to
 existing ones by background reconcile:
 
 - `/data/tier1` → `--data_replicas=3` (3+2 with EC: survives 2 device losses)
-- `/data/tier3` → `--data_replicas=1 --erasure_code=0`, foreground and
-  background `hdd`, `--promote_target=none`: bulk data never touches the SSDs
-  (decision 0001)
+- `/data/tier3` → `--data_replicas=1 --erasure_code=0`, foreground `hdd`,
+  `--background_target=none`, `--promote_target=none`: bulk data is written to
+  the HDDs; what spills onto the SSDs when the HDDs are full stays there
+  (decisions 0001, 0007)
 - `/var` → `--data_replicas=2 --erasure_code=0 --foreground_target=ssd
   --background_target=ssd` (~40G). It holds k3s's SQLite datastore, whose
   commits stall on the HDDs until k3s exits (tu-leminh/nix#4, and again on
