@@ -15,6 +15,7 @@
     ./k3s
     ./vscode-tunnel.nix
     ./swap.nix
+    ./hardware-monitoring.nix
   ];
 
   networking.hostName = "homelab";
