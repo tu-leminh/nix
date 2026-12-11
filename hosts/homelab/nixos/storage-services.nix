@@ -9,12 +9,12 @@ let
   # nvme- links stay the same on the motherboard ports and on the HBA, unlike
   # ata-). Update this list when a device is added to or removed from the pool.
   poolMembers = map (p: "/dev/disk/by-id/${p}") [
-    "nvme-CT2000P3PSSD8_2350E88850A3-part3" # nvme0 (ssd.nvme0)
-    "nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581-part1" # nvme1 (ssd.nvme1)
-    "wwn-0x5001b444a7644f5c-part1" # ssd0 WD Blue (ssd.ssd0)
-    "wwn-0x5000cca8c8d1e9ba-part1" # hdd0 HGST (hdd.hdd0)
-    "wwn-0x50014ee6aff0da44-part1" # hdd1 WD (hdd.hdd1)
-    "wwn-0x5000cca2567beb8c-part1" # hdd2 HGST 10T SAS, on the HBA (hdd.hdd2)
+    "nvme-CT2000P3PSSD8_2350E88850A3-part3" # nvme0 (pool.ssd.nvme0)
+    "nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581-part1" # nvme1 (pool.ssd.nvme1)
+    "wwn-0x5001b444a7644f5c-part1" # ssd0 WD Blue (pool.ssd.ssd0)
+    "wwn-0x5000cca8c8d1e9ba-part1" # hdd0 HGST (pool.hdd.hdd0)
+    "wwn-0x50014ee6aff0da44-part1" # hdd1 WD (pool.hdd.hdd1)
+    "wwn-0x5000cca2567beb8c-part1" # hdd2 HGST 10T SAS, on the HBA (pool.hdd.hdd2)
   ];
 
   # Hot-plug notice: a disk added or removed after boot is posted to the
@@ -95,17 +95,20 @@ in
   # Per-directory exceptions: tier1 keeps 3 replicas (3+2 with EC), /var is
   # pinned to the SSDs, and tier3 is 1 replica, no EC, written to the HDDs (no
   # SSD write or read cache): torrents, media and metrics were most of the
-  # ~160 GB/day written to the 2T Crucial, which also holds /boot. tier3 has no
-  # background target: what spills onto the SSDs when the HDDs are full stays
-  # there instead of being moved back and forth (decision 0007). bcachefs
-  # inherits these to newly written files and reconciles existing ones in the
-  # background. The stamp is versioned: bump it to re-run this after changing
-  # the options below (v11 = v10 with no background target on tier3).
+  # ~160 GB/day written to the 2T Crucial, which also holds /boot. tier3's
+  # background target is `pool`, every device: what spills onto the SSDs when
+  # the HDDs are full stays there instead of being moved back and forth
+  # (decision 0008). `none` can't do that: bcachefs falls back to the
+  # foreground target. So every label sits under `pool.` (pool.ssd.nvme0,
+  # pool.hdd.hdd0, ...). bcachefs inherits these to newly written files and
+  # reconciles existing ones in the background. The stamp is versioned: bump it
+  # to re-run this after changing the options below (v12 = v11 with labels
+  # under `pool.` and tier3's background target `pool`).
   systemd.services.bcachefs-tiering = {
     description = "Per-directory bcachefs redundancy";
     wantedBy = [ "multi-user.target" ];
     after = [ "local-fs.target" ];
-    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v11.done";
+    unitConfig.ConditionPathExists = "!/var/lib/bcachefs-tiering-v12.done";
     path = [
       pkgs.bcachefs-tools
       pkgs.util-linux
@@ -117,11 +120,21 @@ in
     script = ''
       set -eu
       # Persisted in the superblock; any member device works as the handle.
-      bcachefs set-fs-option --erasure_code=1 --foreground_target=ssd \
-        --background_target=hdd --promote_target=ssd /dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
+      h=/dev/disk/by-id/wwn-0x5001b444a7644f5c-part1
+      # Move pre-v12 labels (ssd.*, hdd.*) under pool. Targets naming the old
+      # groups find no devices until the options below are set, seconds later.
+      for d in /sys/fs/bcachefs/${poolUuid}/dev-*; do
+        label=$(cat "$d/label")
+        case $label in
+          ssd.* | hdd.*) bcachefs set-fs-option --label="pool.$label" -d "''${d##*-}" "$h" ;;
+        esac
+      done
+      bcachefs set-fs-option --erasure_code=1 --metadata_target=pool.ssd \
+        --foreground_target=pool.ssd --background_target=pool.hdd \
+        --promote_target=pool.ssd "$h"
       bcachefs set-file-option --remove-all --data_replicas=3 /data/tier1
       bcachefs set-file-option --remove-all --data_replicas=1 --erasure_code=0 \
-        --foreground_target=hdd --background_target=none --promote_target=none /data/tier3
+        --foreground_target=pool.hdd --background_target=pool --promote_target=none /data/tier3
 
       # Clear the overrides earlier layouts left (SSD pins, read cache, manual
       # ones). --remove-all re-inherits down the tree but stops at children
@@ -135,14 +148,14 @@ in
       # limited to the SSDs can't form (only 2 share a bucket size), so
       # reconcile would park it as pending forever.
       bcachefs set-file-option --remove-all --data_replicas=2 --erasure_code=0 \
-        --foreground_target=ssd --background_target=ssd /var
+        --foreground_target=pool.ssd --background_target=pool.ssd /var
       # /nix/store is a read-only bind mount, where set-file-option fails per
       # file yet exits 0; remount it rw in a private namespace, as nix-daemon does.
       unshare -m ${pkgs.runtimeShell} -euc '
         mount -o remount,bind,rw /nix/store
         bcachefs set-file-option --remove-all /nix /nix/store
       '
-      touch /var/lib/bcachefs-tiering-v11.done
+      touch /var/lib/bcachefs-tiering-v12.done
     '';
   };
 

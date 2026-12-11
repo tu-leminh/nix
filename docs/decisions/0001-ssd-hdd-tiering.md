@@ -1,6 +1,6 @@
 # 0001. SSD/HDD tiering; tier3 on the HDDs only
 
-Date: 2026-12-02 · Status: accepted; tier3 background target superseded by 0007 · Refs: nix#40
+Date: 2026-12-02 · Status: accepted; tier3 background target superseded by 0007, then 0008 · Refs: nix#40
 
 ## Context
 Until the 10T SAS drive arrived, the pool had no foreground/background/promote
