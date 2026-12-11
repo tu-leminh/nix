@@ -100,18 +100,20 @@ One bcachefs filesystem (`pool`) spans all six devices, referenced by
 
 | Group | Device | Role |
 | --- | --- | --- |
-| `ssd.nvme0` | Crucial P3 2TB | ESP (`/boot`, FAT32 1G) + pool member, part of `ssd` group |
-| `ssd.ssd0` | WD Blue 500GB | pool member, part of `ssd` group |
-| `ssd.nvme1` | Samsung PM961 128GB | pool member, part of `ssd` group (added online post-install) |
-| `hdd.hdd0`, `hdd.hdd1` | HGST 1TB, WD 500GB (2.5" SATA) | pool members |
-| `hdd.hdd2` | HGST 10TB SAS, on the LSI HBA | pool member (added online 2026-12-02) |
+| `pool.ssd.nvme0` | Crucial P3 2TB | ESP (`/boot`, FAT32 1G) + pool member |
+| `pool.ssd.ssd0` | WD Blue 500GB | pool member |
+| `pool.ssd.nvme1` | Samsung PM961 128GB | pool member (added online post-install) |
+| `pool.hdd.hdd0`, `pool.hdd.hdd1` | HGST 1TB, WD 500GB (2.5" SATA) | pool members |
+| `pool.hdd.hdd2` | HGST 10TB SAS, on the LSI HBA | pool member (added online 2026-12-02) |
 
-Device labels are dot-hierarchical (`ssd.ssd0`, `ssd.nvme0`); a target of
-`ssd` matches every label starting with `ssd.`, so `metadata_target=ssd`
-lands on both ssd and nvme. Tiering (decision 0001): `foreground_target=ssd`,
-`background_target=hdd`, `promote_target=ssd`.
+Device labels are dot-hierarchical; a target matches every label under it, so
+`pool.ssd` is the three SSDs and `pool` is every device (decision 0008: a
+background target `none` falls back to the foreground target, so "stay where
+it is" needs a target covering all devices). Tiering (decision 0001):
+`metadata_target=pool.ssd`, `foreground_target=pool.ssd`,
+`background_target=pool.hdd`, `promote_target=pool.ssd`.
 
-Pool format args: `--metadata_target=ssd --replicas=2 --gc_reserve_percent=5`.
+Pool format args: `--metadata_target=pool.ssd --replicas=2 --gc_reserve_percent=5`.
 The 5% is the kernel-minimum copygc reserve (default 8% held back ~490 GB on
 this pool); runtime-tunable via `bcachefs set-fs-option`, no reformat needed.
 No encryption or compression. Erasure coding is a runtime pool default with
@@ -127,18 +129,18 @@ its options are inode options, see below).
 at runtime (`set-fs-option --erasure_code=1`, persisted in the superblock), so
 `/` and everything without its own override use 2 replicas + EC. `storage-services.nix`
 runs a oneshot (`bcachefs-tiering`, versioned stamp
-`/var/lib/bcachefs-tiering-v11.done`; bump the version to re-run after editing)
+`/var/lib/bcachefs-tiering-v12.done`; bump the version to re-run after editing)
 that sets that and the per-directory exceptions via
 `bcachefs set-file-option`. They are inherited by new files and applied to
 existing ones by background reconcile:
 
 - `/data/tier1` → `--data_replicas=3` (3+2 with EC: survives 2 device losses)
-- `/data/tier3` → `--data_replicas=1 --erasure_code=0`, foreground `hdd`,
-  `--background_target=none`, `--promote_target=none`: bulk data is written to
-  the HDDs; what spills onto the SSDs when the HDDs are full stays there
-  (decisions 0001, 0007)
-- `/var` → `--data_replicas=2 --erasure_code=0 --foreground_target=ssd
-  --background_target=ssd` (~40G). It holds k3s's SQLite datastore, whose
+- `/data/tier3` → `--data_replicas=1 --erasure_code=0`, foreground
+  `pool.hdd`, `--background_target=pool`, `--promote_target=none`: bulk data
+  is written to the HDDs; what spills onto the SSDs when the HDDs are full
+  stays there (decisions 0001, 0008)
+- `/var` → `--data_replicas=2 --erasure_code=0 --foreground_target=pool.ssd
+  --background_target=pool.ssd` (~40G). It holds k3s's SQLite datastore, whose
   commits stall on the HDDs until k3s exits (tu-leminh/nix#4, and again on
   2026-11-24). EC is off because a stripe limited to the SSDs can't form.
 

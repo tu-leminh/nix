@@ -6,7 +6,7 @@
 # (per-directory tiering, SMART) lives in ./storage-services.nix, and both are
 # pulled into the host by nixos-install via ./default.nix.
 #
-# Only metadata_target=ssd is a format arg; the SSD/HDD tiering targets, EC
+# Only metadata_target=pool.ssd is a format arg; the SSD/HDD tiering targets, EC
 # and the per-directory exceptions are set at runtime in
 # ./storage-services.nix (docs/decisions/0001). ESP (/boot) on the NVMe. Pool
 # default replicas=2.
@@ -76,30 +76,30 @@ in
             pool = {
               priority = 3;
               size = "100%";
-              content = { type = "bcachefs"; filesystem = "pool"; label = "ssd.nvme0"; };
+              content = { type = "bcachefs"; filesystem = "pool"; label = "pool.ssd.nvme0"; };
             };
           };
         };
       };
 
-      ssd = poolMember "/dev/disk/by-id/wwn-0x5001b444a7644f5c" /* WD Blue WDS500G2B0A */ "ssd.ssd0";
+      ssd = poolMember "/dev/disk/by-id/wwn-0x5001b444a7644f5c" /* WD Blue WDS500G2B0A */ "pool.ssd.ssd0";
       # Added online post-install via `bcachefs device add --label=ssd.nvme1`;
       # recorded here so a disko reinstall reproduces the live layout.
-      nvme1 = poolMember "/dev/disk/by-id/nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581" "ssd.nvme1";
-      hdd0 = poolMember "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba" /* HGST HTS721010A9E630 */ "hdd.hdd0";
-      hdd1 = poolMember "/dev/disk/by-id/wwn-0x50014ee6aff0da44" /* WD WD5000LPVX */ "hdd.hdd1";
-      # hdd.hdd2 was a Seagate ST2000LM007 (2T) until it died on 2026-11-24
+      nvme1 = poolMember "/dev/disk/by-id/nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581" "pool.ssd.nvme1";
+      hdd0 = poolMember "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba" /* HGST HTS721010A9E630 */ "pool.hdd.hdd0";
+      hdd1 = poolMember "/dev/disk/by-id/wwn-0x50014ee6aff0da44" /* WD WD5000LPVX */ "pool.hdd.hdd1";
+      # hdd2 was a Seagate ST2000LM007 (2T) until it died on 2026-11-24
       # (removed with `bcachefs device remove --force`); the label now belongs
       # to this used 10T SAS drive on the HBA, added online with
       # `bcachefs device add --label=hdd.hdd2` after a full badblocks pass.
-      hdd2 = poolMember "/dev/disk/by-id/wwn-0x5000cca2567beb8c" /* HGST HUH721010AL4200 (SAS) */ "hdd.hdd2";
+      hdd2 = poolMember "/dev/disk/by-id/wwn-0x5000cca2567beb8c" /* HGST HUH721010AL4200 (SAS) */ "pool.hdd.hdd2";
     };
 
     bcachefs_filesystems.pool = {
       type = "bcachefs_filesystem";
       # Never add --casefold: it breaks overlayfs
       extraFormatArgs = [
-        "--metadata_target=ssd"
+        "--metadata_target=pool.ssd"
         "--replicas=2"
         # kernel-minimum copygc reserve (valid range 5-21, default 8); 8% holds
         # back ~490G on this pool. Runtime-tunable via `bcachefs set-fs-option`

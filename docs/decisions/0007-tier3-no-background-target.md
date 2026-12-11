@@ -1,6 +1,6 @@
 # 0007. tier3 has no background target; spill onto the SSDs stays
 
-Date: 2026-12-08 · Status: accepted · Supersedes: the tier3 background target in 0001
+Date: 2026-12-08 · Status: superseded by 0008 · Supersedes: the tier3 background target in 0001
 
 ## Context
 The media pool is meant to run near full (~11 TB, ~500 GB kept free by qui's
