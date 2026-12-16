@@ -83,7 +83,11 @@ in
       };
 
       ssd = poolMember "/dev/disk/by-id/wwn-0x5001b444a7644f5c" /* WD Blue WDS500G2B0A */ "pool.ssd.ssd0";
-      # Added online post-install via `bcachefs device add --label=ssd.nvme1`;
+      # Added online 2026-12-16 via `bcachefs device add --label=pool.ssd.ssd1`;
+      # recorded here so a disko reinstall reproduces the live layout. mSATA
+      # with no WWN, so the ata- by-id is the only one available.
+      ssd1 = poolMember "/dev/disk/by-id/ata-KingDian_S280_120GB_2019091100618" /* KingDian S280 120GB (mSATA) */ "pool.ssd.ssd1";
+      # Added online post-install via `bcachefs device add --label=pool.ssd.nvme1`;
       # recorded here so a disko reinstall reproduces the live layout.
       nvme1 = poolMember "/dev/disk/by-id/nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581" "pool.ssd.nvme1";
       hdd0 = poolMember "/dev/disk/by-id/wwn-0x5000cca8c8d1e9ba" /* HGST HTS721010A9E630 */ "pool.hdd.hdd0";
@@ -91,7 +95,7 @@ in
       # hdd2 was a Seagate ST2000LM007 (2T) until it died on 2026-11-24
       # (removed with `bcachefs device remove --force`); the label now belongs
       # to this used 10T SAS drive on the HBA, added online with
-      # `bcachefs device add --label=hdd.hdd2` after a full badblocks pass.
+      # `bcachefs device add --label=pool.hdd.hdd2` after a full badblocks pass.
       hdd2 = poolMember "/dev/disk/by-id/wwn-0x5000cca2567beb8c" /* HGST HUH721010AL4200 (SAS) */ "pool.hdd.hdd2";
     };
 

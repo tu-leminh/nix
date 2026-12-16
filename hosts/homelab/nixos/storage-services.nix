@@ -5,13 +5,16 @@
 { config, pkgs, ... }:
 let
   poolUuid = "27cac550-3836-765c-d107-51d27ab4a6e1";
-  # Every pool member, by names that don't depend on the controller (wwn- and
-  # nvme- links stay the same on the motherboard ports and on the HBA, unlike
-  # ata-). Update this list when a device is added to or removed from the pool.
+  # Every pool member, by names that don't depend on the controller where
+  # possible: wwn- and nvme- links stay the same on the motherboard ports and
+  # on the HBA, unlike ata-. The KingDian has no WWN, so its ata- link is the
+  # only option and would change if moved to another controller. Update this
+  # list when a device is added to or removed from the pool.
   poolMembers = map (p: "/dev/disk/by-id/${p}") [
     "nvme-CT2000P3PSSD8_2350E88850A3-part3" # nvme0 (pool.ssd.nvme0)
     "nvme-SAMSUNG_MZVPW128HEGM-00000_S347NY0HB00581-part1" # nvme1 (pool.ssd.nvme1)
     "wwn-0x5001b444a7644f5c-part1" # ssd0 WD Blue (pool.ssd.ssd0)
+    "ata-KingDian_S280_120GB_2019091100618-part1" # ssd1 KingDian 120G (pool.ssd.ssd1)
     "wwn-0x5000cca8c8d1e9ba-part1" # hdd0 HGST (pool.hdd.hdd0)
     "wwn-0x50014ee6aff0da44-part1" # hdd1 WD (pool.hdd.hdd1)
     "wwn-0x5000cca2567beb8c-part1" # hdd2 HGST 10T SAS, on the HBA (pool.hdd.hdd2)
@@ -145,7 +148,7 @@ in
       # /var (~40G: k3s's SQLite datastore, containerd, logs) on the SSDs:
       # on the HDDs the datastore's commits stall and k3s exits (#4, and
       # again on 2026-11-24 during a mass delete). EC is off because a stripe
-      # limited to the SSDs can't form (only 2 share a bucket size), so
+      # limited to the SSDs can't form (two SSDs at 2M, two at 1M), so
       # reconcile would park it as pending forever.
       bcachefs set-file-option --remove-all --data_replicas=2 --erasure_code=0 \
         --foreground_target=pool.ssd --background_target=pool.ssd /var
