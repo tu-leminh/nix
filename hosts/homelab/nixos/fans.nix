@@ -3,18 +3,20 @@
 # software is involved once it's set and they keep working if Linux hangs.
 # fan-curves writes the points at boot, because the BIOS resets them.
 #
-# Points: AMD's limit for the Ryzen 5 PRO 8605GE is 95 °C and it boosts up to
-# it by design, so minimum to 70 °C and full at 90. All three fans bottom out
-# at about 450 RPM from PWM 50 of 255 down (measured 2026-12-19), so 50 is
-# the floor. The HDDs (rated 60 °C) aren't measured by the chip; argohome
-# alerts above 55 °C (SmartTemperatureHigh).
+# Points: AMD's limit for the Ryzen 5 PRO 8605GE is 95 °C. Measured
+# 2026-12-19: it idles at 59-64 °C, and under full load settled at 81-82 °C
+# with the fans at PWM ~145 on a later ramp, slowly. So minimum to 65 °C
+# (silent at idle), then ramp early and reach full at 87. All three fans
+# bottom out at about 450 RPM from PWM 50 of 255 down, so 50 is the floor.
+# The HDDs (rated 60 °C) aren't measured by the chip; argohome alerts above
+# 55 °C (SmartTemperatureHigh).
 { pkgs, ... }:
 let
   headers = [ 2 4 5 ];
   # The chip's temperature source for the CPU (SMBUSMASTER 0, AMD SB-TSI).
   cpuSource = 7;
   # Five °C:PWM points.
-  curve = [ "40:50" "70:50" "80:115" "85:180" "90:255" ];
+  curve = [ "40:50" "65:50" "72:110" "80:180" "87:255" ];
 
   fanCurves = pkgs.writeShellScript "fan-curves" ''
     export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep ]}
