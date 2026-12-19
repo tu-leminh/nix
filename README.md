@@ -1,6 +1,6 @@
 # nix
 
-Bcachefs installer ISO + a tiered 6-disk NixOS home-lab host (K3s + Argo CD),
+Bcachefs installer ISO + a tiered 7-disk NixOS home-lab host (K3s + Argo CD),
 plus a standalone home-manager setup for an Ubuntu work laptop.
 Architecture and design notes: see [AGENTS.md](AGENTS.md).
 
@@ -22,7 +22,7 @@ sudo dd if=./result/iso/nixos-minimal-*.iso of=/dev/sdX bs=4M status=progress of
 
 ## 3. Install
 
-Boot the USB first. This **erases all 6 disks** (wipes any existing OS):
+Boot the USB first. This **erases all 7 disks** (wipes any existing OS):
 
 ```
 # rm first so a retry after a failed attempt re-pulls the latest code

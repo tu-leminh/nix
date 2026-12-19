@@ -49,7 +49,7 @@ One flake, three outputs:
 - **`nixosConfigurations.installer`** — a minimal, bcachefs-enabled
   installation ISO.
 - **`nixosConfigurations.homelab`** — the installed machine: a single
-  bcachefs pool across 6 disks, GNOME with PaperWM tiling, and a single-node
+  bcachefs pool across 7 disks, GNOME with PaperWM tiling, and a single-node
   K3s cluster that bootstraps the private
   [argohome](https://github.com/tu-leminh/argohome) Argo CD GitOps stack.
 - **`homeConfigurations."tu-le5@work-linux"`** — standalone home-manager (no
@@ -76,7 +76,7 @@ Home Manager capabilities. Each host has only the applicable `nixos/` and
 hosts/
   homelab/nixos/default.nix  installed host composition; hostname and stateVersion
   homelab/nixos/installer.nix  homelab's bcachefs installation ISO
-  homelab/nixos/storage.nix  standalone disko layout for the 6-disk pool
+  homelab/nixos/storage.nix  standalone disko layout for the 7-disk pool
   homelab/nixos/storage-services.nix  pool tiering, boot wait, SMART, hot-plug, HDD APM
   homelab/nixos/k3s/         homelab-only K3s, Cilium, and Argo CD bootstrap
   homelab/home/default.nix   mt identity and selected shared home capabilities
@@ -95,19 +95,20 @@ hardware—under `hosts/`.
 
 ## Storage
 
-One bcachefs filesystem (`pool`) spans all six devices, referenced by
+One bcachefs filesystem (`pool`) spans all seven devices, referenced by
 `/dev/disk/by-id/*`. Device groups drive tiering:
 
 | Group | Device | Role |
 | --- | --- | --- |
 | `pool.ssd.nvme0` | Crucial P3 2TB | ESP (`/boot`, FAT32 1G) + pool member |
 | `pool.ssd.ssd0` | WD Blue 500GB | pool member |
+| `pool.ssd.ssd1` | KingDian S280 120GB (mSATA) | pool member (added online 2026-12-16) |
 | `pool.ssd.nvme1` | Samsung PM961 128GB | pool member (added online post-install) |
 | `pool.hdd.hdd0`, `pool.hdd.hdd1` | HGST 1TB, WD 500GB (2.5" SATA) | pool members |
 | `pool.hdd.hdd2` | HGST 10TB SAS, on the LSI HBA | pool member (added online 2026-12-02) |
 
 Device labels are dot-hierarchical; a target matches every label under it, so
-`pool.ssd` is the three SSDs and `pool` is every device (decision 0008: a
+`pool.ssd` is the four SSDs and `pool` is every device (decision 0008: a
 background target `none` falls back to the foreground target, so "stay where
 it is" needs a target covering all devices). Tiering (decision 0001):
 `metadata_target=pool.ssd`, `foreground_target=pool.ssd`,
@@ -142,7 +143,8 @@ existing ones by background reconcile:
 - `/var` → `--data_replicas=2 --erasure_code=0 --foreground_target=pool.ssd
   --background_target=pool.ssd` (~40G). It holds k3s's SQLite datastore, whose
   commits stall on the HDDs until k3s exits (tu-leminh/nix#4, and again on
-  2026-11-24). EC is off because a stripe limited to the SSDs can't form.
+  2026-11-24). EC is off because no three SSDs share a bucket size (two at
+  2M, two at 1M), so a stripe can't form.
 
 The unit also clears the overrides earlier layouts left on
 `/var/lib/rancher`, `/var/lib/kubelet`, `/nix`, `/nix/store`, `/data/tier2`,
