@@ -78,6 +78,7 @@ hosts/
   homelab/nixos/installer.nix  homelab's bcachefs installation ISO
   homelab/nixos/storage.nix  standalone disko layout for the 7-disk pool
   homelab/nixos/storage-services.nix  pool tiering, boot wait, SMART, hot-plug, HDD APM
+  homelab/nixos/fans.nix     quiet fans: CPU curve in the fan chip, HDD fans from HDD temps
   homelab/nixos/k3s/         homelab-only K3s, Cilium, and Argo CD bootstrap
   homelab/home/default.nix   mt identity and selected shared home capabilities
   work-linux/home/default.nix  standalone Home Manager config for tu-le5
@@ -188,6 +189,12 @@ private namespace with the store remounted rw.
 - **Hot-plug:** a udev rule posts "Disk added/removed" to ntfy topic `homelab`
   and rescans smartd; replayed events for attached pool members are ignored.
 - **HDD APM:** `hdparm -B 254` on rotational SATA disks (decision 0005).
+- **Fans:** quiet until near the limits (`fans.nix` has the temperature
+  points and their sources). `hdd-fans` sets headers 4 and 5 (the HDD fans)
+  from the hottest pool HDD every 30s and hands them back to the BIOS curve
+  when it stops; the board's own curves can only follow the CPU or board
+  sensor. `cpu-fan-curve` rewrites the fan chip's own curve for header 2 (the
+  CPU fan) at boot, so that one keeps working if Linux hangs.
 
 ## Backup
 

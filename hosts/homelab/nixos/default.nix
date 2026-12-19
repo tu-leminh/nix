@@ -1,4 +1,4 @@
-# homelab — the installed machine: 6-disk bcachefs pool, GNOME + PaperWM,
+# homelab — the installed machine: 7-disk bcachefs pool, GNOME + PaperWM,
 # single-node K3s bootstrapping the argohome Argo CD stack.
 { pkgs, ... }:
 {
@@ -16,6 +16,7 @@
     ./vscode-tunnel.nix
     ./swap.nix
     ./hardware-monitoring.nix
+    ./fans.nix
   ];
 
   networking.hostName = "homelab";
