@@ -86,9 +86,18 @@ in
   # the heads after a few seconds idle: thousands of load cycles a day under the
   # pool's I/O, hdd0 already far past its rating. APM 254 keeps the heads
   # loaded; it resets on power-up, so set it whenever the disk appears.
+  #
+  # Every HDD gets the BFQ scheduler and a queue depth of 32 (decision 0009).
+  # With mq-deadline a bulk reader or writer starved video playback on the
+  # same disk (6.7 MB/s against a needed 10); BFQ shares the disk per process
+  # and kept 10. The SAS drive defaults to 254 queued commands, which lets its
+  # firmware reorder for throughput past any scheduler; the SATA ones are
+  # already at 32. Depth 8 was worse.
+  boot.kernelModules = [ "bfq" ];
   services.udev.extraRules = ''
     ACTION=="add|remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*|nvme*n*", RUN+="${config.systemd.package}/bin/systemd-run --no-block --collect --quiet ${diskHotplug} $env{ACTION} $kernel $env{ID_SERIAL_SHORT} $env{ID_MODEL}"
     ACTION=="add", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ENV{ID_BUS}=="ata", ATTR{queue/rotational}=="1", RUN+="${pkgs.hdparm}/bin/hdparm -B 254 /dev/%k"
+    ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq", ATTR{device/queue_depth}="32"
   '';
 
   # Pool default is replicas=2 with erasure coding on (set below; the format

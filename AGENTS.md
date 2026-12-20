@@ -77,7 +77,7 @@ hosts/
   homelab/nixos/default.nix  installed host composition; hostname and stateVersion
   homelab/nixos/installer.nix  homelab's bcachefs installation ISO
   homelab/nixos/storage.nix  standalone disko layout for the 7-disk pool
-  homelab/nixos/storage-services.nix  pool tiering, boot wait, SMART, hot-plug, HDD APM
+  homelab/nixos/storage-services.nix  pool tiering, boot wait, SMART, hot-plug, HDD APM and I/O scheduler
   homelab/nixos/fans.nix     quiet fan curves on the CPU temperature, in the fan chip
   homelab/nixos/k3s/         homelab-only K3s, Cilium, and Argo CD bootstrap
   homelab/home/default.nix   mt identity and selected shared home capabilities
@@ -189,6 +189,8 @@ private namespace with the store remounted rw.
 - **Hot-plug:** a udev rule posts "Disk added/removed" to ntfy topic `homelab`
   and rescans smartd; replayed events for attached pool members are ignored.
 - **HDD APM:** `hdparm -B 254` on rotational SATA disks (decision 0005).
+- **HDD I/O scheduler:** BFQ with queue depth 32 on every rotational disk, so a
+  bulk reader or writer can't starve playback on the same disk (decision 0009).
 - **Fans:** the CPU fan (header 2) and HDD fans (headers 4 and 5) all run the
   fan chip's own quiet curve on the CPU temperature; `fan-curves` writes the
   points at boot because the BIOS resets them. No software runs after that.
